@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Donor — Blood Bank</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<nav>
+  <a class="nav-brand" href="#">
+    <span class="dot"></span>
+    BloodChain
+  </a>
+  <div class="nav-links">
+    <a href="donor.html" class="active">Donor</a>
+    <a href="nurse.html">Nurse</a>
+    <a href="admin.html">Admin</a>
+  </div>
+  <div class="nav-user" style="gap:10px;">
+    <button class="btn btn-secondary btn-sm" id="walletBtn" onclick="connectWallet()" style="font-family:monospace; font-size:12px;">
+      🦊 Connect Wallet
+    </button>
+    <div class="avatar">D</div>
+    <span>Donor Portal</span>
+  </div>
+</nav>
+
+<main>
+  <div class="page-header">
+    <h1>Donor Registration & Tracking</h1>
+    <p>Register your blood donation and track where your blood is used.</p>
+  </div>
+
+  <!-- Alerts -->
+  <div class="alert alert-success" id="successAlert" style="display:none;">
+    <span class="alert-icon">✓</span>
+    <div>
+      <strong>Donation submitted successfully.</strong>
+      Your pending donation ID is <span id="donationId" class="font-mono">—</span>. The admin will review and confirm it — once confirmed it will be permanently recorded on the blockchain.
+    </div>
+  </div>
+
+  <!-- Steps -->
+  <div class="steps mb-2">
+    <div class="step active" id="step1">
+      <div class="step-num">1</div>
+      <span class="step-label">Personal Info</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="step2">
+      <div class="step-num">2</div>
+      <span class="step-label">Donation Details</span>
+    </div>
+    <div class="step-line"></div>
+    <div class="step" id="step3">
+      <div class="step-num">3</div>
+      <span class="step-label">Confirm</span>
+    </div>
+  </div>
+
+  <div class="grid-2" style="align-items: start;">
+
+    <!-- LEFT: Form -->
+    <div>
+      <!-- Step 1: Personal Info -->
+      <div class="card" id="formStep1">
+        <div class="card-title">
+          <span class="icon">①</span>
+          Personal Information
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Full Name</label>
+            <input type="text" id="donorName" placeholder="Ahmad bin Ali" />
+          </div>
+          <div>
+            <label>IC / Passport No.</label>
+            <input type="text" id="donorIc" placeholder="990101-14-1234" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Age</label>
+            <input type="number" id="donorAge" placeholder="25" min="17" max="65" />
+          </div>
+          <div>
+            <label>Gender</label>
+            <select id="donorGender">
+              <option value="">Select</option>
+              <option>Male</option>
+              <option>Female</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Contact Number</label>
+          <input type="tel" id="donorContact" placeholder="+60 12-345 6789" />
+        </div>
+        <div class="form-group">
+          <label>Email Address</label>
+          <input type="email" id="donorEmail" placeholder="ahmad@example.com" />
+        </div>
+        <div style="text-align:right; margin-top: 1rem;">
+          <button class="btn btn-primary" onclick="goToStep2()">Next: Donation Details →</button>
+        </div>
+      </div>
+
+      <!-- Step 2: Donation Details -->
+      <div class="card hidden" id="formStep2">
+        <div class="card-title">
+          <span class="icon">②</span>
+          Donation Details
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Blood Type</label>
+            <select id="bloodType">
+              <option value="">Select type</option>
+              <option>A+</option><option>A-</option>
+              <option>B+</option><option>B-</option>
+              <option>AB+</option><option>AB-</option>
+              <option>O+</option><option>O-</option>
+            </select>
+          </div>
+          <div>
+            <label>Volume (ml)</label>
+            <select id="bloodVolume">
+              <option>350 ml</option>
+              <option>450 ml</option>
+              <option>500 ml</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Donation Date</label>
+            <input type="date" id="donationDate" />
+          </div>
+          <div>
+            <label>Donation Centre</label>
+            <select id="donationCentre">
+              <option>IIUM Medical Centre</option>
+              <option>Hospital Kuala Lumpur</option>
+              <option>Hospital Ampang</option>
+              <option>Pusat Darah Negara</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Health Condition</label>
+          <select id="healthCondition">
+            <option>Healthy — no recent illness</option>
+            <option>Mild allergy (non-infectious)</option>
+            <option>Recovered from illness (&gt;28 days)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Additional Notes (optional)</label>
+          <textarea id="donorNotes" placeholder="Any medications, recent travel, or relevant health info..."></textarea>
+        </div>
+        <div class="flex-between mt-2">
+          <button class="btn btn-secondary" onclick="goToStep1()">← Back</button>
+          <button class="btn btn-primary" onclick="goToStep3()">Next: Review →</button>
+        </div>
+      </div>
+
+      <!-- Step 3: Confirm -->
+      <div class="card hidden" id="formStep3">
+        <div class="card-title">
+          <span class="icon">③</span>
+          Review & Submit
+        </div>
+        <div id="reviewContent" style="font-size:14px; color: var(--gray-700); line-height:2;"></div>
+        <hr class="divider" />
+        <div class="alert alert-warning">
+          <span class="alert-icon">⚠</span>
+          <span>By submitting, your donation record will be permanently written to the Ethereum blockchain via MetaMask. This action is irreversible.</span>
+        </div>
+        <div class="flex-between mt-2">
+          <button class="btn btn-secondary" onclick="goToStep2()">← Edit</button>
+          <button class="btn btn-primary" onclick="submitDonation()">🔗 Submit to Blockchain</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Track blood usage + history -->
+    <div style="display:flex; flex-direction:column; gap: 1.25rem;">
+
+      <!-- Track by ID -->
+      <div class="card">
+        <div class="card-title">
+          <span class="icon">🔍</span>
+          Track My Blood Pack
+        </div>
+        <div class="flex-center gap-8">
+          <input type="text" id="trackId" placeholder="Enter Blood Pack ID (e.g. BP-00142)" />
+          <button class="btn btn-secondary btn-sm" onclick="trackBlood()" style="white-space:nowrap;">Track</button>
+        </div>
+        <div id="trackResult" class="mt-2 hidden">
+          <div class="card" style="background: var(--gray-50); padding: 1rem;">
+            <div class="flex-between mb-1">
+              <span class="font-mono font-semibold" style="font-size:14px;" id="trackIdDisplay"></span>
+              <span class="badge badge-green" id="trackStatus"></span>
+            </div>
+            <ul class="timeline mt-2" id="trackTimeline"></ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Donation history -->
+      <div class="card">
+        <div class="card-title">
+          <span class="icon">📋</span>
+          My Donation History
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Pending ID</th>
+              <th>Type</th>
+              <th>Date</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="donationHistoryTable">
+            <tr id="donationHistoryEmpty"><td colspan="4" style="text-align:center; color:var(--gray-400); padding:1.5rem;">No donations submitted yet.</td></tr>
+          </tbody>
+        </table>
+        <div class="mt-2 text-sm text-muted flex-center gap-8" id="donationCount" style="display:none;">
+          <span>🩸</span>
+          <span id="donationCountText"></span>
+        </div>
+      </div>
+
+      <!-- Blockchain info -->
+      <div class="card" style="background: var(--gray-50);">
+        <div class="card-title" style="font-size:12px;">
+          <span class="icon">⛓</span>
+          Blockchain Status
+        </div>
+        <div style="font-size:12px; color: var(--gray-500); line-height: 2;">
+          <div class="flex-between"><span>Network</span><span class="font-mono" style="color:var(--gray-700);">Hardhat Testnet</span></div>
+          <div class="flex-between"><span>Wallet</span><span class="font-mono" style="color:var(--gray-700);" id="walletDisplay">Not connected</span></div>
+          <div class="flex-between"><span>Contract</span><span class="font-mono" style="color:var(--gray-700);">0xBB12…77aC</span></div>
+          <div class="flex-between"><span>Connection</span><span id="walletStatus" class="badge badge-gray" style="font-size:10px;">Disconnected</span></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</main>
+
+<script>
+  // Set today's date as default
+  document.getElementById('donationDate').valueAsDate = new Date();
+
+  // ── MetaMask ──────────────────────────────────────────────
+  let connectedWallet = null;
+
+  function updateWalletUI(address) {
+    connectedWallet = address;
+    const short = address.slice(0, 6) + '…' + address.slice(-4);
+    const btn = document.getElementById('walletBtn');
+    btn.textContent = '🦊 ' + short;
+    btn.style.color = 'var(--green)';
+    btn.style.borderColor = 'var(--green)';
+    // Update blockchain status panel
+    document.getElementById('walletDisplay').textContent = short;
+    document.getElementById('walletDisplay').style.color = 'var(--green)';
+    document.getElementById('walletStatus').textContent = 'MetaMask ✓';
+    document.getElementById('walletStatus').className = 'badge badge-green';
+    document.getElementById('walletStatus').style.fontSize = '10px';
+  }
+
+  async function connectWallet() {
+    if (typeof window.ethereum === 'undefined') {
+      alert('MetaMask is not installed. Please install it from https://metamask.io');
+      return;
+    }
+    try {
+      const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+      updateWalletUI(accounts[0]);
+    } catch (err) {
+      alert('Wallet connection rejected: ' + err.message);
+    }
+  }
+
+  // Auto-reconnect if already connected
+  if (typeof window.ethereum !== 'undefined') {
+    window.ethereum.request({ method: 'eth_accounts' }).then(accounts => {
+      if (accounts.length > 0) updateWalletUI(accounts[0]);
+    });
+    window.ethereum.on('accountsChanged', accounts => {
+      if (accounts.length > 0) updateWalletUI(accounts[0]);
+      else {
+        connectedWallet = null;
+        document.getElementById('walletBtn').textContent = '🦊 Connect Wallet';
+        document.getElementById('walletBtn').style.color = '';
+        document.getElementById('walletDisplay').textContent = 'Not connected';
+        document.getElementById('walletDisplay').style.color = '';
+        document.getElementById('walletStatus').textContent = 'Disconnected';
+        document.getElementById('walletStatus').className = 'badge badge-gray';
+      }
+    });
+  }
+  // ──────────────────────────────────────────────────────────
+
+  function setStep(n) {
+    ['step1','step2','step3'].forEach((id, i) => {
+      const el = document.getElementById(id);
+      el.classList.remove('active','done');
+      if (i + 1 < n) el.classList.add('done');
+      else if (i + 1 === n) el.classList.add('active');
+    });
+    ['formStep1','formStep2','formStep3'].forEach((id, i) => {
+      document.getElementById(id).classList.toggle('hidden', i + 1 !== n);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function goToStep1() { setStep(1); }
+  function goToStep2() {
+    if (!document.getElementById('donorName').value.trim()) { alert('Please fill in your name.'); return; }
+    setStep(2);
+  }
+  function goToStep3() {
+    if (!document.getElementById('bloodType').value) { alert('Please select blood type.'); return; }
+    const name = document.getElementById('donorName').value;
+    const ic = document.getElementById('donorIc').value;
+    const age = document.getElementById('donorAge').value;
+    const gender = document.getElementById('donorGender').value;
+    const bt = document.getElementById('bloodType').value;
+    const vol = document.getElementById('bloodVolume').value;
+    const date = document.getElementById('donationDate').value;
+    const centre = document.getElementById('donationCentre').value;
+    document.getElementById('reviewContent').innerHTML = `
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap: 4px 16px;">
+        <span style="color:var(--gray-400); font-size:12px;">Name</span><span>${name}</span>
+        <span style="color:var(--gray-400); font-size:12px;">IC / Passport</span><span>${ic || '—'}</span>
+        <span style="color:var(--gray-400); font-size:12px;">Age / Gender</span><span>${age || '—'} / ${gender || '—'}</span>
+        <span style="color:var(--gray-400); font-size:12px;">Blood Type</span><span class="font-mono font-semibold" style="color:var(--red-dark);">${bt}</span>
+        <span style="color:var(--gray-400); font-size:12px;">Volume</span><span>${vol}</span>
+        <span style="color:var(--gray-400); font-size:12px;">Date</span><span>${date}</span>
+        <span style="color:var(--gray-400); font-size:12px;">Centre</span><span>${centre}</span>
+      </div>`;
+    setStep(3);
+  }
+
+  const API = 'http://localhost:3000';
+
+  // Load donation history from DB on page load
+  async function loadDonationHistory() {
+    try {
+      const res = await fetch(`${API}/api/donor/pending/all`);
+      const data = await res.json();
+      if (!data.success || !data.data.length) return;
+      const tbody = document.getElementById('donationHistoryTable');
+      const emptyRow = document.getElementById('donationHistoryEmpty');
+      if (emptyRow) emptyRow.remove();
+      const confirmed = data.data.filter(d => d.status === 'confirmed').length;
+      tbody.innerHTML = data.data.map(d => {
+        const statusClass = d.status === 'confirmed' ? 'badge-green'
+                          : d.status === 'rejected'  ? 'badge-gray'
+                          : 'badge-amber';
+        const statusLabel = d.status === 'confirmed' ? 'Confirmed ✓'
+                          : d.status === 'rejected'  ? 'Rejected'
+                          : 'Pending Admin';
+        return `<tr>
+          <td class="font-mono" style="font-size:12px;">${d.id}</td>
+          <td><span class="blood-chip" style="width:36px;height:24px;font-size:11px;">${d.blood_type}</span></td>
+          <td>${d.donation_date || '—'}</td>
+          <td><span class="badge ${statusClass}">${statusLabel}</span></td>
+        </tr>`;
+      }).join('');
+      const countEl = document.getElementById('donationCount');
+      countEl.style.display = 'flex';
+      document.getElementById('donationCountText').textContent =
+        `${data.data.length} donation${data.data.length !== 1 ? 's' : ''} · Est. ${confirmed} ${confirmed === 1 ? 'life' : 'lives'} impacted`;
+    } catch (err) {
+      console.warn('Could not load donation history:', err.message);
+    }
+  }
+
+  loadDonationHistory();
+
+  async function submitDonation() {
+    if (!connectedWallet) {
+      alert('Please connect your MetaMask wallet first.');
+      return;
+    }
+    const name         = document.getElementById('donorName').value.trim();
+    const age          = document.getElementById('donorAge').value;
+    const gender       = document.getElementById('donorGender').value;
+    const contact      = document.getElementById('donorContact').value.trim();
+    const bloodType    = document.getElementById('bloodType').value;
+    const volume       = document.getElementById('bloodVolume').value;
+    const donationDate = document.getElementById('donationDate').value;
+    const centre       = document.getElementById('donationCentre').value;
+
+    const submitBtn = document.querySelector('#formStep3 .btn-primary');
+    submitBtn.textContent = 'Submitting…';
+    submitBtn.disabled = true;
+
+    try {
+      // Step 1: Register donor personal info in SQLite
+      const donorRes = await fetch(`${API}/api/donor/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, age: parseInt(age), gender, contact, bloodType })
+      });
+      const donorData = await donorRes.json();
+      if (!donorData.success) throw new Error(donorData.error || 'Donor registration failed');
+
+      // Step 2: Submit donation as PENDING — admin must confirm before blockchain storage
+      const expiry = new Date(donationDate);
+      expiry.setDate(expiry.getDate() + 42);
+
+      const donateRes = await fetch(`${API}/api/donor/donate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          donorId: donorData.donorId,
+          donorName: name,
+          bloodType,
+          volume,
+          donationDate,
+          centre,
+          donorAddress: connectedWallet,
+          expiryDate: expiry.toISOString()
+        })
+      });
+      const donateData = await donateRes.json();
+      if (!donateData.success) throw new Error(donateData.error || 'Donation submission failed');
+
+      // Reset form and show success
+      ['donorName','donorIc','donorAge','donorContact','donorEmail','donorNotes'].forEach(f => document.getElementById(f).value = '');
+      document.getElementById('donorGender').value = '';
+      document.getElementById('bloodType').value = '';
+      setStep(1);
+
+      setTimeout(() => {
+        document.getElementById('donationId').textContent = donateData.pendingId;
+        const banner = document.getElementById('successAlert');
+        banner.style.cssText = 'display:flex !important; visibility:visible !important; opacity:1 !important;';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        alert(`✅ Donation submitted!\n\nPending ID: ${donateData.pendingId}\n\nYour donation is pending admin confirmation. Once confirmed it will be permanently recorded on the blockchain.`);
+        loadDonationHistory();
+      }, 200);
+
+    } catch (err) {
+      alert('Error: ' + err.message);
+    } finally {
+      submitBtn.textContent = '🔗 Submit to Blockchain';
+      submitBtn.disabled = false;
+    }
+  }
+
+  async function trackBlood() {
+    const id = document.getElementById('trackId').value.trim().toUpperCase();
+    const result = document.getElementById('trackResult');
+    if (!id) return;
+
+    // Extract blood type from ID or ask user — backend uses /api/blood/available/:bloodType
+    // For tracking a specific pack we use the available endpoint and filter by ID
+    // Since the backend doesn't have a single GET /pack/:id route, we check inventory
+    try {
+      const res = await fetch(`${API}/api/blood/inventory`);
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+
+      // Find the pack across all available types
+      let found = null;
+      for (const [type, counts] of Object.entries(data.inventory)) {
+        const avRes = await fetch(`${API}/api/blood/available/${encodeURIComponent(type)}`);
+        const avData = await avRes.json();
+        if (avData.success) {
+          const match = avData.data.find(p => p.bloodId === id);
+          if (match) { found = match; break; }
+        }
+      }
+
+      if (!found) {
+        result.classList.add('hidden');
+        alert(`Blood pack "${id}" not found. It may have been used or the ID is incorrect.`);
+        return;
+      }
+
+      document.getElementById('trackIdDisplay').textContent = id;
+      const isUsed = found.status === 'used';
+      document.getElementById('trackStatus').textContent = isUsed ? 'Transfused' : 'In Storage';
+      document.getElementById('trackStatus').className = 'badge ' + (isUsed ? 'badge-green' : 'badge-amber');
+
+      const expiry = new Date(found.expiryDate).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' });
+      const tl = document.getElementById('trackTimeline');
+      tl.innerHTML = `
+        <li>
+          <div class="timeline-dot">🩸</div>
+          <div class="timeline-body">
+            <div class="timeline-title">Donation recorded on blockchain</div>
+            <div class="timeline-meta">Blood type: ${found.bloodType}</div>
+          </div>
+        </li>
+        <li>
+          <div class="timeline-dot">${found.nearingExpiry ? '⚠' : '📦'}</div>
+          <div class="timeline-body">
+            <div class="timeline-title">${isUsed ? 'Transfused' : 'Stored at blood bank'}</div>
+            <div class="timeline-meta">Expires: ${expiry}${found.nearingExpiry ? ' — expiring soon!' : ''}</div>
+          </div>
+        </li>
+        ${isUsed ? `<li><div class="timeline-dot">✅</div><div class="timeline-body"><div class="timeline-title">Successfully transfused</div><div class="timeline-meta">Status confirmed on blockchain</div></div></li>` : ''}
+      `;
+      result.classList.remove('hidden');
+
+    } catch (err) {
+      alert('Error tracking pack: ' + err.message);
+    }
+  }
+</script>
+</body>
+</html>

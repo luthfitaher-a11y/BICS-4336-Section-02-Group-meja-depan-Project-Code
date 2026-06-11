@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nurse — Blood Bank</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<nav>
+  <a class="nav-brand" href="#">
+    <span class="dot"></span>
+    BloodChain
+  </a>
+  <div class="nav-links">
+    <a href="donor.html">Donor</a>
+    <a href="nurse.html" class="active">Nurse</a>
+    <a href="admin.html">Admin</a>
+  </div>
+  <div class="nav-user" style="gap:10px;">
+    <button class="btn btn-secondary btn-sm" id="walletBtn" onclick="connectWallet()" style="font-family:monospace; font-size:12px;">
+      🦊 Connect Wallet
+    </button>
+    <div class="avatar">N</div>
+    <span>Nurse Portal</span>
+  </div>
+</nav>
+
+<main>
+  <div class="page-header">
+    <h1>Nurse — Blood Request</h1>
+    <p>Check live inventory and submit blood requests for patients.</p>
+  </div>
+
+  <!-- Alerts -->
+  <div class="alert alert-danger" id="alertLowAB">
+    <span class="alert-icon">⚠</span>
+    <strong>Low stock:</strong>&nbsp;AB- is critically low (2 units). Please coordinate with admin before requesting.
+  </div>
+  <div class="alert alert-success" id="reqSuccess" style="display:none;">
+    <span class="alert-icon">✓</span>
+    <div>Blood request submitted successfully. Request ID: <span id="reqId" class="font-mono"></span>. Admin has been notified.</div>
+  </div>
+
+  <div class="grid-2" style="align-items:start;">
+
+    <!-- LEFT: Request Form -->
+    <div style="display:flex; flex-direction:column; gap: 1.25rem;">
+      <div class="card">
+        <div class="card-title">
+          <span class="icon">📝</span>
+          New Blood Request
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label>Patient ID</label>
+            <input type="text" id="patientId" placeholder="PAT-0001" />
+          </div>
+          <div>
+            <label>Patient Name</label>
+            <input type="text" id="patientName" placeholder="Siti binti Hamid" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Ward / Department</label>
+            <select id="ward">
+              <option>ICU</option>
+              <option>Emergency</option>
+              <option>Surgery</option>
+              <option>Oncology</option>
+              <option>Maternity</option>
+              <option>General</option>
+            </select>
+          </div>
+          <div>
+            <label>Urgency Level</label>
+            <select id="urgency" onchange="updateUrgencyBadge()">
+              <option value="routine">Routine</option>
+              <option value="urgent">Urgent</option>
+              <option value="emergency">Emergency</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Blood Type Required</label>
+            <select id="reqBloodType" onchange="checkAvailability()">
+              <option value="">Select type</option>
+              <option>A+</option><option>A-</option>
+              <option>B+</option><option>B-</option>
+              <option>AB+</option><option>AB-</option>
+              <option>O+</option><option>O-</option>
+            </select>
+          </div>
+          <div>
+            <label>Units Requested</label>
+            <input type="number" id="reqUnits" value="1" min="1" max="10" onchange="checkAvailability()" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Clinical Indication</label>
+          <textarea id="indication" placeholder="Brief reason for transfusion (e.g. post-operative blood loss, haemoglobin below 7 g/dL)..."></textarea>
+        </div>
+        <div class="form-group">
+          <label>Requesting Nurse / Staff ID</label>
+          <input type="text" id="nurseId" placeholder="NRS-0042" />
+        </div>
+
+        <!-- Availability check -->
+        <div id="availCheck" class="mt-1 hidden">
+          <div class="alert" id="availMsg">
+            <span class="alert-icon" id="availIcon"></span>
+            <span id="availText"></span>
+          </div>
+        </div>
+
+        <div class="flex-between mt-2">
+          <span id="urgencyLabel"></span>
+          <button class="btn btn-primary" onclick="submitRequest()">Submit Request →</button>
+        </div>
+      </div>
+
+      <!-- Active Requests -->
+      <div class="card">
+        <div class="card-title">
+          <span class="icon">📋</span>
+          My Active Requests
+        </div>
+        <table>
+          <thead>
+            <tr><th>Req ID</th><th>Patient</th><th>Type</th><th>Units</th><th>Status</th></tr>
+          </thead>
+          <tbody id="activeReqTable">
+            <tr id="activeReqEmpty"><td colspan="5" style="text-align:center; color:var(--gray-400); padding:1.5rem;">No requests submitted yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- RIGHT: Live Inventory View -->
+    <div style="display:flex; flex-direction:column; gap:1.25rem;">
+      <div class="card">
+        <div class="card-title">
+          <span class="icon">🩸</span>
+          Live Blood Inventory
+          <span class="badge badge-green" style="margin-left:auto; font-size:10px;">Live</span>
+        </div>
+        <div id="inventoryBars"></div>
+        <div class="mt-2 text-xs text-muted">Inventory reflects confirmed blockchain records. Last sync: just now.</div>
+      </div>
+
+      <!-- Expiry alerts — dynamic from blockchain -->
+      <div class="card">
+        <div class="card-title">
+          <span class="icon">⏰</span>
+          Expiry Alerts
+        </div>
+        <table>
+          <thead>
+            <tr><th>Pack ID</th><th>Type</th><th>Expires</th><th>Days Left</th></tr>
+          </thead>
+          <tbody id="expiryAlertsTable">
+            <tr><td colspan="4" style="text-align:center; color:var(--gray-400); padding:1rem;">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Confirm transfusion -->
+      <div class="card">
+        <div class="card-title">
+          <span class="icon">✅</span>
+          Confirm Transfusion
+        </div>
+        <p class="text-sm text-muted mb-2">Enter the blood pack ID to confirm a transfusion has been completed.</p>
+        <div class="form-row" style="margin-bottom:0;">
+          <div>
+            <label>Blood Pack ID</label>
+            <input type="text" id="confirmPackId" placeholder="BP-00198" />
+          </div>
+          <div>
+            <label>Patient ID</label>
+            <input type="text" id="confirmPatientId" placeholder="PAT-0001" />
+          </div>
+        </div>
+        <div class="mt-2" style="text-align:right;">
+          <button class="btn btn-success btn-sm" onclick="confirmTransfusion()">Confirm & Record on Blockchain</button>
+        </div>
+        <div id="transfusionMsg" class="mt-2 hidden">
+          <div class="alert alert-success">
+            <span class="alert-icon">✓</span>
+            Transfusion confirmed and recorded. TX hash: <span class="font-mono" id="txHash"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script>
+  const API = 'http://localhost:3000';
+
+  // ── MetaMask ──────────────────────────────────────────────
+  let connectedWallet = null;
+
+  async function connectWallet() {
+    if (typeof window.ethereum === 'undefined') {
+      alert('MetaMask is not installed. Please install it from https://metamask.io');
+      return;
+    }
+    try {
+      const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+      connectedWallet = accounts[0];
+      const short = connectedWallet.slice(0, 6) + '…' + connectedWallet.slice(-4);
+      const btn = document.getElementById('walletBtn');
+      btn.textContent = '🦊 ' + short;
+      btn.style.color = 'var(--green)';
+      btn.style.borderColor = 'var(--green)';
+    } catch (err) {
+      alert('Wallet connection rejected: ' + err.message);
+    }
+  }
+
+  if (typeof window.ethereum !== 'undefined') {
+    window.ethereum.request({ method: 'eth_accounts' }).then(accounts => {
+      if (accounts.length > 0) {
+        connectedWallet = accounts[0];
+        const short = connectedWallet.slice(0, 6) + '…' + connectedWallet.slice(-4);
+        const btn = document.getElementById('walletBtn');
+        btn.textContent = '🦊 ' + short;
+        btn.style.color = 'var(--green)';
+        btn.style.borderColor = 'var(--green)';
+      }
+    });
+  }
+  // ──────────────────────────────────────────────────────────
+
+  const ALL_TYPES = ['A+','A-','B+','B-','AB+','AB-','O+','O-'];
+  const MAX_PER_TYPE = 30;
+  let liveInventory = {};
+
+  function getBarColor(units, max) {
+    const pct = units / max;
+    if (pct <= 0.15) return 'var(--red)';
+    if (pct <= 0.35) return 'var(--amber)';
+    return 'var(--green)';
+  }
+
+  function renderInventory() {
+    const container = document.getElementById('inventoryBars');
+    container.innerHTML = ALL_TYPES.map(type => {
+      const units = liveInventory[type] ? liveInventory[type].available : 0;
+      const pct = Math.min(Math.round((units / MAX_PER_TYPE) * 100), 100);
+      const color = getBarColor(units, MAX_PER_TYPE);
+      const statusBadge = units <= 4 ? '<span class="badge badge-red">Critical</span>'
+                        : units <= 9 ? '<span class="badge badge-amber">Low</span>'
+                        : '<span class="badge badge-green">OK</span>';
+      return `
+        <div class="inv-row">
+          <span class="inv-type">${type}</span>
+          <div class="inv-bar-wrap">
+            <div class="inv-bar" style="width:${pct}%; background:${color};"></div>
+          </div>
+          <span class="inv-count">${units} units</span>
+          <span class="inv-status">${statusBadge}</span>
+        </div>`;
+    }).join('');
+  }
+
+  async function loadInventory() {
+    try {
+      const res = await fetch(`${API}/api/blood/inventory`);
+      const data = await res.json();
+      if (data.success) {
+        liveInventory = data.inventory;
+        renderInventory();
+        loadExpiryAlerts(data.alerts || []);
+      }
+    } catch (err) {
+      console.warn('Could not load inventory from backend:', err.message);
+      renderInventory();
+    }
+  }
+
+  function loadExpiryAlerts(alerts) {
+    const tbody = document.getElementById('expiryAlertsTable');
+    const expiring = alerts.filter(a => a.type === 'EXPIRY_WARNING');
+    if (!expiring.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--green); padding:1rem;">✓ No packs expiring within 7 days.</td></tr>';
+      return;
+    }
+    const now = new Date();
+    tbody.innerHTML = expiring.map(a => {
+      const expiry = new Date(a.expiryDate);
+      const daysLeft = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
+      const daysClass = daysLeft <= 3 ? 'badge-red' : 'badge-amber';
+      const expiryStr = expiry.toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' });
+      return `<tr>
+        <td class="font-mono">${a.bloodId}</td>
+        <td><span class="badge badge-red">${a.bloodType}</span></td>
+        <td>${expiryStr}</td>
+        <td><span class="badge ${daysClass}">${daysLeft} days</span></td>
+      </tr>`;
+    }).join('');
+  }
+
+  loadInventory();
+
+  // Load active requests from DB on page load
+  async function loadActiveRequests() {
+    try {
+      const res = await fetch(`${API}/api/blood/requests/all`);
+      const data = await res.json();
+      if (!data.success || !data.data.length) return;
+      const tbody = document.getElementById('activeReqTable');
+      const emptyRow = document.getElementById('activeReqEmpty');
+      if (emptyRow) emptyRow.remove();
+      tbody.innerHTML = data.data.map(r => {
+        const statusClass = r.status === 'approved' ? 'badge-green'
+                          : r.status === 'rejected' ? 'badge-gray'
+                          : 'badge-amber';
+        const statusLabel = r.status === 'approved' ? 'Approved'
+                          : r.status === 'rejected' ? 'Rejected'
+                          : 'Pending Admin';
+        return `<tr>
+          <td class="font-mono">${r.id}</td>
+          <td>${r.patient_name || r.patient_id}</td>
+          <td><span class="badge badge-red">${r.blood_type}</span></td>
+          <td>${r.units}</td>
+          <td><span class="badge ${statusClass}">${statusLabel}</span></td>
+        </tr>`;
+      }).join('');
+    } catch (err) {
+      console.warn('Could not load active requests:', err.message);
+    }
+  }
+
+  loadActiveRequests();
+
+  async function checkAvailability() {
+    const type = document.getElementById('reqBloodType').value;
+    const units = parseInt(document.getElementById('reqUnits').value) || 1;
+    if (!type) return;
+
+    const el = document.getElementById('availCheck');
+    const msg = document.getElementById('availMsg');
+    const icon = document.getElementById('availIcon');
+    const text = document.getElementById('availText');
+    el.classList.remove('hidden');
+
+    try {
+      const res = await fetch(`${API}/api/blood/available/${encodeURIComponent(type)}`);
+      const data = await res.json();
+      const available = data.success ? data.data.length : 0;
+
+      if (available < units) {
+        msg.className = 'alert alert-danger';
+        icon.textContent = '⚠';
+        text.textContent = `Insufficient stock. ${available} unit(s) available for ${type}.`;
+      } else {
+        msg.className = 'alert alert-success';
+        icon.textContent = '✓';
+        text.textContent = `${available} unit(s) of ${type} available. Request can be fulfilled.`;
+      }
+    } catch (err) {
+      msg.className = 'alert alert-warning';
+      icon.textContent = '⚠';
+      text.textContent = 'Could not reach backend to verify stock.';
+    }
+  }
+
+  function updateUrgencyBadge() {
+    const val = document.getElementById('urgency').value;
+    const lbl = document.getElementById('urgencyLabel');
+    const map = { routine: ['badge-gray','Routine'], urgent: ['badge-amber','Urgent'], emergency: ['badge-red','Emergency'] };
+    const [cls, label] = map[val];
+    lbl.innerHTML = `<span class="badge ${cls}">${label}</span>`;
+  }
+  updateUrgencyBadge();
+
+  // Note: blood request submission is a UI-level workflow.
+  // The actual dispatch (marking a pack as used) happens in confirmTransfusion().
+  // submitRequest logs the request client-side and notifies admin via UI.
+  async function submitRequest() {
+    const pid      = document.getElementById('patientId').value.trim();
+    const pname    = document.getElementById('patientName').value.trim();
+    const bt       = document.getElementById('reqBloodType').value;
+    const units    = document.getElementById('reqUnits').value;
+    const ward     = document.getElementById('ward').value;
+    const urgency  = document.getElementById('urgency').value;
+    const nurseId  = document.getElementById('nurseId').value.trim();
+    const indication = document.getElementById('indication').value.trim();
+    if (!pid || !bt) { alert('Please fill in Patient ID and Blood Type.'); return; }
+
+    try {
+      const res = await fetch(`${API}/api/blood/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ patientId: pid, patientName: pname, ward, bloodType: bt, units: parseInt(units), urgency, nurseId, indication })
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+
+      document.getElementById('reqId').textContent = data.requestId;
+      const banner = document.getElementById('reqSuccess');
+      banner.style.display = 'flex';
+      banner.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setTimeout(() => { banner.style.display = 'none'; }, 8000);
+      // Reload active requests table from DB
+      loadActiveRequests();
+    } catch (err) {
+      alert('Error: ' + err.message);
+    }
+  }
+
+  async function confirmTransfusion() {
+    const packId = document.getElementById('confirmPackId').value.trim().toUpperCase();
+    const patient = document.getElementById('confirmPatientId').value.trim();
+    if (!packId || !patient) { alert('Please enter both Pack ID and Patient ID.'); return; }
+
+    const btn = document.querySelector('#transfusionMsg').previousElementSibling.querySelector('button');
+    btn.textContent = 'Recording…';
+    btn.disabled = true;
+
+    try {
+      const res = await fetch(`${API}/api/blood/use/${encodeURIComponent(packId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || 'Transfusion recording failed');
+
+      document.getElementById('txHash').textContent = data.transactionHash;
+      const msg = document.getElementById('transfusionMsg');
+      msg.classList.remove('hidden');
+      msg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      // Refresh inventory after transfusion
+      await loadInventory();
+      // Update any matching pending request to Approved
+      document.querySelectorAll('#activeReqTable tr').forEach(row => {
+        if (row.textContent.includes(packId) || row.textContent.includes(patient)) {
+          const statusCell = row.querySelector('td:last-child');
+          if (statusCell) statusCell.innerHTML = '<span class="badge badge-green">Transfused</span>';
+        }
+      });
+      setTimeout(() => { msg.classList.add('hidden'); }, 10000);
+    } catch (err) {
+      alert('Error: ' + err.message);
+    } finally {
+      btn.textContent = 'Confirm & Record on Blockchain';
+      btn.disabled = false;
+    }
+  }
+
+  // Auto-refresh inventory every 30 seconds
+  setInterval(loadInventory, 30000);
+</script>
+</body>
+</html>

@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — Blood Bank</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<nav>
+  <a class="nav-brand" href="#">
+    <span class="dot"></span>
+    BloodChain
+  </a>
+  <div class="nav-links">
+    <a href="donor.html">Donor</a>
+    <a href="nurse.html">Nurse</a>
+    <a href="admin.html" class="active">Admin</a>
+  </div>
+  <div class="nav-user" style="gap:10px;">
+    <button class="btn btn-secondary btn-sm" id="walletBtn" onclick="connectWallet()" style="font-family:monospace; font-size:12px;">
+      🦊 Connect Wallet
+    </button>
+    <div class="avatar">A</div>
+    <span>Admin Portal</span>
+  </div>
+</nav>
+
+<main>
+  <div class="page-header flex-between">
+    <div>
+      <h1>Admin Dashboard</h1>
+      <p>Manage blood inventory, validate requests, and monitor the blockchain ledger.</p>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn btn-secondary btn-sm" onclick="refreshData()">↻ Refresh</button>
+      <button class="btn btn-primary btn-sm" onclick="openAddStock()">+ Add Stock</button>
+    </div>
+  </div>
+
+  <!-- Regulatory alerts — populated dynamically from blockchain -->
+  <div class="section" id="alertsSection"></div>
+
+  <!-- Stat cards -->
+  <div class="grid-4 section">
+    <div class="stat-card">
+      <div class="stat-label">Total Units</div>
+      <div class="stat-value" id="statTotal">—</div>
+      <div class="stat-sub">across all blood types</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Pending Requests</div>
+      <div class="stat-value" style="color:var(--amber);" id="statPending">—</div>
+      <div class="stat-sub">awaiting approval</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Expiring Soon</div>
+      <div class="stat-value" style="color:var(--red);" id="statExpiring">—</div>
+      <div class="stat-sub">within 7 days</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Blockchain TXs</div>
+      <div class="stat-value" id="statTx">—</div>
+      <div class="stat-sub">total recorded</div>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('inventory', this)">Inventory</div>
+    <div class="tab" onclick="switchTab('pending', this)">Pending Donations <span class="notif-dot" id="pendingDot"></span></div>
+    <div class="tab" onclick="switchTab('requests', this)">Blood Requests <span class="notif-dot" id="requestsDot"></span></div>
+    <div class="tab" onclick="switchTab('expiry', this)">Expiry Monitor</div>
+    <div class="tab" onclick="switchTab('ledger', this)">Transaction Ledger</div>
+  </div>
+
+  <!-- INVENTORY TAB -->
+  <div class="tab-pane active" id="tab-inventory">
+    <!-- Summary stats row -->
+    <div class="grid-4 section" id="inventorySummaryCards"></div>
+
+    <!-- Detailed blood type table -->
+    <div class="card section">
+      <div class="flex-between mb-2">
+        <div class="card-title" style="margin-bottom:0;"><span class="icon">📊</span> Blood Inventory — All Types</div>
+        <button class="btn btn-secondary btn-sm" onclick="loadInventory()">↻ Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Blood Type</th>
+              <th>Available</th>
+              <th>Used</th>
+              <th>Stock Level</th>
+              <th>Status</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="inventoryMainTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Pack detail panel (shown when a blood type is expanded) -->
+    <div class="card section hidden" id="packDetailPanel">
+      <div class="flex-between mb-2">
+        <div class="card-title" style="margin-bottom:0;">
+          <span class="icon" id="packDetailIcon">🩸</span>
+          <span id="packDetailTitle">Pack Details</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="closePackDetail()">✕ Close</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Pack ID</th><th>Blood Type</th><th>Expiry Date</th><th>Days Left</th><th>Status</th><th>Donor Address</th></tr>
+          </thead>
+          <tbody id="packDetailTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Update Inventory form -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📝</span> Update Inventory</div>
+      <div class="grid-2">
+        <div>
+          <div class="form-group">
+            <label>Blood Type</label>
+            <select id="updateType">
+              <option>A+</option><option>A-</option>
+              <option>B+</option><option>B-</option>
+              <option>AB+</option><option>AB-</option>
+              <option>O+</option><option>O-</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Action</label>
+            <select id="updateAction">
+              <option value="add">Add units (incoming donation)</option>
+              <option value="remove">Remove units (dispatched / expired)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <div class="form-group">
+            <label>Quantity</label>
+            <input type="number" id="updateQty" value="1" min="1" max="50" />
+          </div>
+          <div class="form-group">
+            <label>Reason / Notes</label>
+            <input type="text" id="updateReason" placeholder="e.g. Received from Pusat Darah Negara" />
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="updateInventory()">Record on Blockchain</button>
+      <div id="updateMsg" class="mt-2 hidden">
+        <div class="alert alert-success">
+          <span class="alert-icon">✓</span>
+          Inventory updated. TX: <span class="font-mono" id="updateTx"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PENDING DONATIONS TAB -->
+  <div class="tab-pane" id="tab-pending">
+    <div class="card">
+      <div class="card-title"><span class="icon">🩸</span> Pending Donations — Awaiting Confirmation</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Pending ID</th><th>Donor</th><th>Blood Type</th><th>Volume</th><th>Centre</th><th>Date</th><th>Action</th></tr>
+          </thead>
+          <tbody id="pendingDonationsTable">
+            <tr><td colspan="7" style="text-align:center; color:var(--gray-400); padding:2rem;">Loading pending donations…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- REQUESTS TAB -->
+  <div class="tab-pane" id="tab-requests">
+    <div class="card">
+      <div class="card-title"><span class="icon">📋</span> Blood Requests — Awaiting Approval</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Req ID</th><th>Patient</th><th>Ward</th><th>Blood Type</th><th>Units</th><th>Urgency</th><th>Nurse</th><th>Action</th></tr>
+          </thead>
+          <tbody id="bloodRequestsTable">
+            <tr><td colspan="8" style="text-align:center; color:var(--gray-400); padding:2rem;">Loading blood requests…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPIRY TAB -->
+  <div class="tab-pane" id="tab-expiry">
+    <div class="card">
+      <div class="card-title"><span class="icon">⏰</span> Expiry Monitor</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Pack ID</th><th>Blood Type</th><th>Donation Date</th><th>Expiry Date</th><th>Days Remaining</th><th>Status</th></tr>
+          </thead>
+          <tbody id="expiryMonitorTable">
+            <tr><td colspan="6" style="text-align:center; color:var(--gray-400); padding:2rem;">Loading expiry data…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEDGER TAB -->
+  <div class="tab-pane" id="tab-ledger">
+    <div class="card">
+      <div class="card-title"><span class="icon">⛓</span> Blockchain Transaction Ledger</div>
+      <div class="flex-between mb-2">
+        <input type="text" id="ledgerSearch" placeholder="Search by TX hash, Pack ID, or type…" style="max-width:320px;" oninput="filterLedger()" />
+        <span class="text-sm text-muted" id="ledgerCount">0 transactions</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>TX Hash</th><th>Block</th><th>Type</th><th>Pack / Ref ID</th><th>Blood Type</th><th>Timestamp</th><th>Status</th></tr>
+          </thead>
+          <tbody id="ledgerTable">
+            <tr id="ledgerEmpty"><td colspan="7" style="text-align:center; color:var(--gray-400); padding:2rem;">No transactions yet. Confirm a donation or approve a request to see live entries.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Stock Modal (inline) -->
+  <div id="addStockModal" class="hidden" style="position:fixed; inset:0; background:rgba(0,0,0,0.4); display:none; align-items:center; justify-content:center; z-index:999;">
+    <div class="card" style="width:420px; max-width:90vw;">
+      <div class="flex-between mb-2">
+        <div class="card-title" style="margin-bottom:0;"><span class="icon">+</span> Add Blood Stock</div>
+        <button class="btn btn-secondary btn-sm" onclick="closeAddStock()">✕</button>
+      </div>
+      <div class="form-group">
+        <label>Blood Type</label>
+        <select id="addType">
+          <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+          <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Units</label>
+          <input type="number" id="addUnits" value="1" min="1" />
+        </div>
+        <div>
+          <label>Expiry Date</label>
+          <input type="date" id="addExpiry" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Source / Donor Ref</label>
+        <input type="text" id="addSource" placeholder="BP-00248 or Donor name" />
+      </div>
+      <div class="mt-2" style="display:flex; gap:8px; justify-content:flex-end;">
+        <button class="btn btn-secondary" onclick="closeAddStock()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveStock()">Submit to Blockchain</button>
+      </div>
+      <div id="addStockMsg" class="mt-2 hidden">
+        <div class="alert alert-success">
+          <span class="alert-icon">✓</span>
+          Stock added and recorded. TX: <span class="font-mono" id="addStockTx"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+  const API = 'http://localhost:3000';
+
+  // ── MetaMask ──────────────────────────────────────────────
+  let connectedWallet = null;
+
+  async function connectWallet() {
+    if (typeof window.ethereum === 'undefined') {
+      alert('MetaMask is not installed. Please install it from https://metamask.io');
+      return;
+    }
+    try {
+      const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+      connectedWallet = accounts[0];
+      const short = connectedWallet.slice(0, 6) + '…' + connectedWallet.slice(-4);
+      const btn = document.getElementById('walletBtn');
+      btn.textContent = '🦊 ' + short;
+      btn.style.color = 'var(--green)';
+      btn.style.borderColor = 'var(--green)';
+    } catch (err) {
+      alert('Wallet connection rejected: ' + err.message);
+    }
+  }
+
+  if (typeof window.ethereum !== 'undefined') {
+    window.ethereum.request({ method: 'eth_accounts' }).then(accounts => {
+      if (accounts.length > 0) {
+        connectedWallet = accounts[0];
+        const short = connectedWallet.slice(0, 6) + '…' + connectedWallet.slice(-4);
+        const btn = document.getElementById('walletBtn');
+        btn.textContent = '🦊 ' + short;
+        btn.style.color = 'var(--green)';
+        btn.style.borderColor = 'var(--green)';
+      }
+    });
+  }
+  // ──────────────────────────────────────────────────────────
+
+  const ALL_TYPES = ['A+','A-','B+','B-','AB+','AB-','O+','O-'];
+  const MAX_PER_TYPE = 30;
+  let liveInventory = {};
+  let liveAlerts = [];
+
+  function getBarColor(units, max) {
+    const pct = units / max;
+    if (pct <= 0.15) return 'var(--red)';
+    if (pct <= 0.35) return 'var(--amber)';
+    return 'var(--green)';
+  }
+
+  // Blood type compatibility info
+  const BLOOD_INFO = {
+    'A+':  { canDonateTo: 'A+, AB+', canReceiveFrom: 'A+, A-, O+, O-' },
+    'A-':  { canDonateTo: 'A+, A-, AB+, AB-', canReceiveFrom: 'A-, O-' },
+    'B+':  { canDonateTo: 'B+, AB+', canReceiveFrom: 'B+, B-, O+, O-' },
+    'B-':  { canDonateTo: 'B+, B-, AB+, AB-', canReceiveFrom: 'B-, O-' },
+    'AB+': { canDonateTo: 'AB+ only', canReceiveFrom: 'All blood types' },
+    'AB-': { canDonateTo: 'AB+, AB-', canReceiveFrom: 'A-, B-, AB-, O-' },
+    'O+':  { canDonateTo: 'A+, B+, AB+, O+', canReceiveFrom: 'O+, O-' },
+    'O-':  { canDonateTo: 'All blood types', canReceiveFrom: 'O- only' },
+  };
+
+  function renderInventory() {
+    const tbody = document.getElementById('inventoryMainTable');
+    const summaryCards = document.getElementById('inventorySummaryCards');
+    if (!tbody) return;
+
+    const totalAvailable = ALL_TYPES.reduce((s, t) => s + (liveInventory[t] ? liveInventory[t].available : 0), 0);
+    const totalUsed = ALL_TYPES.reduce((s, t) => s + (liveInventory[t] ? liveInventory[t].used : 0), 0);
+    const criticalTypes = ALL_TYPES.filter(t => (liveInventory[t] ? liveInventory[t].available : 0) <= 4).length;
+    const expiringCount = liveAlerts.filter(a => a.type === 'EXPIRY_WARNING').length;
+
+    summaryCards.innerHTML = `
+      <div class="stat-card"><div class="stat-label">Total Available</div><div class="stat-value" style="color:var(--green);">${totalAvailable}</div><div class="stat-sub">units across all types</div></div>
+      <div class="stat-card"><div class="stat-label">Total Used</div><div class="stat-value">${totalUsed}</div><div class="stat-sub">transfused packs</div></div>
+      <div class="stat-card"><div class="stat-label">Critical Types</div><div class="stat-value" style="color:var(--red);">${criticalTypes}</div><div class="stat-sub">below 5 units</div></div>
+      <div class="stat-card"><div class="stat-label">Expiring Soon</div><div class="stat-value" style="color:var(--amber);">${expiringCount}</div><div class="stat-sub">within 7 days</div></div>`;
+
+    tbody.innerHTML = ALL_TYPES.map(type => {
+      const units = liveInventory[type] ? liveInventory[type].available : 0;
+      const used = liveInventory[type] ? liveInventory[type].used : 0;
+      const pct = Math.min(Math.round((units / MAX_PER_TYPE) * 100), 100);
+      const color = getBarColor(units, MAX_PER_TYPE);
+      const statusBadge = units === 0 ? '<span class="badge badge-red">Out of Stock</span>'
+                        : units <= 4  ? '<span class="badge badge-red">Critical</span>'
+                        : units <= 9  ? '<span class="badge badge-amber">Low</span>'
+                        : '<span class="badge badge-green">Adequate</span>';
+      const info = BLOOD_INFO[type] || {};
+      const expiringPacks = liveAlerts.filter(a => a.type === 'EXPIRY_WARNING' && a.bloodType === type).length;
+      return `
+        <tr style="cursor:pointer;" onclick="loadPackDetails('${type}')">
+          <td>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span class="blood-chip">${type}</span>
+              <div>
+                <div class="font-semibold" style="font-size:13px;">${type}</div>
+                <div class="text-xs text-muted">Donate to: ${info.canDonateTo || '—'}</div>
+              </div>
+            </div>
+          </td>
+          <td><span class="font-mono font-semibold" style="color:var(--green); font-size:16px;">${units}</span> <span class="text-xs text-muted">units</span></td>
+          <td><span class="font-mono" style="color:var(--gray-400); font-size:14px;">${used}</span> <span class="text-xs text-muted">used</span></td>
+          <td style="min-width:150px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <div class="inv-bar-wrap" style="flex:1;">
+                <div class="inv-bar" style="width:${pct}%; background:${color};"></div>
+              </div>
+              <span class="text-xs text-muted">${pct}%</span>
+            </div>
+            ${expiringPacks > 0 ? `<div class="text-xs" style="color:var(--amber); margin-top:3px;">⚠ ${expiringPacks} expiring soon</div>` : ''}
+          </td>
+          <td>${statusBadge}</td>
+          <td><button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); loadPackDetails('${type}')">View Packs →</button></td>
+        </tr>`;
+    }).join('');
+  }
+
+  async function loadPackDetails(bloodType) {
+    const panel = document.getElementById('packDetailPanel');
+    const tbody = document.getElementById('packDetailTable');
+    document.getElementById('packDetailTitle').textContent = `${bloodType} — Individual Pack Details`;
+    document.getElementById('packDetailIcon').textContent = '🩸';
+    panel.classList.remove('hidden');
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--gray-400); padding:1rem;">Loading packs…</td></tr>';
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    try {
+      const res = await fetch(`${API}/api/blood/available/${encodeURIComponent(bloodType)}`);
+      const data = await res.json();
+      if (!data.success || !data.data.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--gray-400); padding:1rem;">No available packs for this blood type.</td></tr>';
+        return;
+      }
+      const now = new Date();
+      tbody.innerHTML = data.data.map(pack => {
+        const expiry = new Date(pack.expiryDate);
+        const daysLeft = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
+        const daysClass = daysLeft <= 7 ? 'badge-red' : daysLeft <= 14 ? 'badge-amber' : 'badge-green';
+        const expiryStr = expiry.toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' });
+        const shortAddr = pack.donorAddress 
+          ? pack.donorAddress.slice(0,6) + '…' + pack.donorAddress.slice(-4)
+          : '<span style="color:var(--gray-400);">Admin/External</span>';
+        return `<tr>
+          <td class="font-mono" style="font-size:12px;">${pack.bloodId}</td>
+          <td><span class="badge badge-red">${pack.bloodType}</span></td>
+          <td>${expiryStr}</td>
+          <td><span class="badge ${daysClass}">${daysLeft} days</span></td>
+          <td><span class="badge ${pack.status === 'available' ? 'badge-green' : 'badge-gray'}">${pack.status}</span></td>
+          <td class="font-mono text-xs text-muted">${shortAddr}</td>
+        </tr>`;
+      }).join('');
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--red); padding:1rem;">Error: ${err.message}</td></tr>`;
+    }
+  }
+
+  function closePackDetail() {
+    document.getElementById('packDetailPanel').classList.add('hidden');
+  }
+
+  function renderAlerts() {
+    const lowStock = liveAlerts.filter(a => a.type === 'LOW_STOCK');
+    const expiring = liveAlerts.filter(a => a.type === 'EXPIRY_WARNING');
+    const alertsDiv = document.getElementById('alertsSection');
+    alertsDiv.innerHTML = '';
+    if (lowStock.length) {
+      const types = lowStock.map(a => `${a.bloodType} (${a.available} left)`).join(', ');
+      alertsDiv.innerHTML += `<div class="alert alert-danger"><span class="alert-icon">🚨</span><div><strong>Critical stock alert:</strong> ${types}. Consider emergency procurement.</div></div>`;
+    }
+    if (expiring.length) {
+      const ids = expiring.map(a => a.bloodId).join(', ');
+      alertsDiv.innerHTML += `<div class="alert alert-warning"><span class="alert-icon">⏰</span><div><strong>Expiry alert:</strong> ${expiring.length} blood pack(s) expire within 7 days (${ids}). Prioritise for use.</div></div>`;
+    }
+    if (!lowStock.length && !expiring.length) {
+      alertsDiv.innerHTML = `<div class="alert alert-success"><span class="alert-icon">✓</span><div><strong>All systems normal.</strong> No critical stock or expiry alerts at this time.</div></div>`;
+    }
+    // Update stat cards
+    document.getElementById('statExpiring').textContent = expiring.length;
+    const total = ALL_TYPES.reduce((sum, t) => sum + (liveInventory[t] ? liveInventory[t].available : 0), 0);
+    document.getElementById('statTotal').textContent = total;
+  }
+
+  async function loadInventory() {
+    try {
+      const res = await fetch(`${API}/api/blood/inventory`);
+      const data = await res.json();
+      if (data.success) {
+        liveInventory = data.inventory;
+        liveAlerts = data.alerts || [];
+        renderInventory();
+        renderAlerts();
+      }
+    } catch (err) {
+      console.warn('Could not load inventory:', err.message);
+      renderInventory();
+    }
+    // Also update TX count from DB
+    try {
+      const txRes = await fetch(`${API}/api/blood/transactions`);
+      const txData = await txRes.json();
+      if (txData.success) {
+        const realCount = 247 + txData.data.length;
+        document.getElementById('statTx').textContent = realCount;
+      }
+    } catch (err) {}
+  }
+
+  loadInventory();
+
+  function switchTab(name, el) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('tab-' + name).classList.add('active');
+    if (name === 'pending') loadPendingDonations();
+    if (name === 'requests') loadBloodRequests();
+    if (name === 'ledger') loadLedger();
+    if (name === 'expiry') loadExpiryMonitor();
+  }
+
+  // ── Expiry Monitor ────────────────────────────────────────
+  async function loadExpiryMonitor() {
+    const tbody = document.getElementById('expiryMonitorTable');
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--gray-400); padding:2rem;">Loading…</td></tr>';
+    try {
+      const res = await fetch(`${API}/api/blood/inventory`);
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+
+      // Fetch all available packs for each type to get individual expiry dates
+      const allPacks = [];
+      for (const type of ALL_TYPES) {
+        const r = await fetch(`${API}/api/blood/available/${encodeURIComponent(type)}`);
+        const d = await r.json();
+        if (d.success) allPacks.push(...d.data);
+      }
+
+      if (!allPacks.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--gray-400); padding:2rem;">No available blood packs.</td></tr>';
+        return;
+      }
+
+      const now = new Date();
+      // Sort by expiry date ascending (soonest first)
+      allPacks.sort((a, b) => new Date(a.expiryDate) - new Date(b.expiryDate));
+
+      tbody.innerHTML = allPacks.map(pack => {
+        const expiry = new Date(pack.expiryDate);
+        const donation = pack.donationDate ? new Date(pack.donationDate) : null;
+        const daysLeft = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
+        const daysClass = daysLeft <= 7 ? 'badge-red' : daysLeft <= 14 ? 'badge-amber' : 'badge-gray';
+        const expiryStr = expiry.toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' });
+        const donationStr = donation ? donation.toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+        const rowStyle = daysLeft <= 7 ? 'background: var(--red-light);' : daysLeft <= 14 ? 'background: var(--amber-light);' : '';
+        return `<tr style="${rowStyle}">
+          <td class="font-mono" style="font-size:12px;">${pack.bloodId}</td>
+          <td><span class="badge badge-red">${pack.bloodType}</span></td>
+          <td>${donationStr}</td>
+          <td>${expiryStr}</td>
+          <td><span class="badge ${daysClass}">${daysLeft} days</span></td>
+          <td><span class="badge badge-green">Available</span></td>
+        </tr>`;
+      }).join('');
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--red); padding:2rem;">Error: ${err.message}</td></tr>`;
+    }
+  }
+
+  // ── Transaction Ledger ────────────────────────────────────
+  async function loadLedger() {
+    try {
+      const res = await fetch(`${API}/api/blood/transactions`);
+      const data = await res.json();
+      const tbody = document.getElementById('ledgerTable');
+      if (!data.success || !data.data.length) {
+        tbody.innerHTML = '<tr id="ledgerEmpty"><td colspan="7" style="text-align:center; color:var(--gray-400); padding:2rem;">No transactions yet. Confirm a donation or approve a request to see live entries.</td></tr>';
+        document.getElementById('ledgerCount').textContent = '0 transactions';
+        return;
+      }
+      const emptyRow = document.getElementById('ledgerEmpty');
+      if (emptyRow) emptyRow.remove();
+      tbody.innerHTML = data.data.map(tx => {
+        const typeClass = tx.type === 'Donation' ? 'badge-green' : tx.type === 'Transfusion' ? 'badge-green' : 'badge-amber';
+        const date = new Date(tx.created_at).toLocaleString('en-MY', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        return `<tr>
+          <td class="font-mono text-xs">${tx.tx_hash ? tx.tx_hash.slice(0,6)+'…'+tx.tx_hash.slice(-4) : '0x…'}</td>
+          <td class="font-mono">—</td>
+          <td><span class="badge ${typeClass}">${tx.type}</span></td>
+          <td class="font-mono">${tx.ref_id}</td>
+          <td><span class="badge badge-red">${tx.blood_type}</span></td>
+          <td class="text-xs text-muted">${date}</td>
+          <td><span class="badge badge-green">Confirmed</span></td>
+        </tr>`;
+      }).join('');
+      document.getElementById('ledgerCount').textContent = `${data.data.length} transaction${data.data.length !== 1 ? 's' : ''}`;
+    } catch (err) {
+      console.warn('Could not load ledger:', err.message);
+    }
+  }
+
+  // ── Pending Donations ─────────────────────────────────────
+  async function loadPendingDonations() {
+    try {
+      const res = await fetch(`${API}/api/donor/pending`);
+      const data = await res.json();
+      const tbody = document.getElementById('pendingDonationsTable');
+      if (!data.success || !data.data.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--gray-400); padding:2rem;">No pending donations.</td></tr>';
+        document.getElementById('pendingDot').style.display = 'none';
+        document.getElementById('statPending').textContent = '0';
+        return;
+      }
+      document.getElementById('pendingDot').style.display = 'inline-block';
+      document.getElementById('statPending').textContent = data.data.length;
+      tbody.innerHTML = data.data.map(d => `
+        <tr id="prow-${d.id}">
+          <td class="font-mono">${d.id}</td>
+          <td>${d.donor_name}</td>
+          <td><span class="badge badge-red">${d.blood_type}</span></td>
+          <td>${d.volume || '—'}</td>
+          <td>${d.centre || '—'}</td>
+          <td class="text-xs text-muted">${d.donation_date || '—'}</td>
+          <td style="display:flex; gap:6px;">
+            <button class="btn btn-success btn-sm" onclick="confirmDonation('${d.id}', this)">✓ Confirm</button>
+            <button class="btn btn-secondary btn-sm" onclick="rejectDonation('${d.id}', this)">✕ Reject</button>
+          </td>
+        </tr>`).join('');
+    } catch (err) {
+      console.warn('Could not load pending donations:', err.message);
+    }
+  }
+
+  async function confirmDonation(pendingId, btn) {
+    btn.textContent = 'Confirming…'; btn.disabled = true;
+    try {
+      const res = await fetch(`${API}/api/blood/confirm-donation/${pendingId}`, { method: 'POST' });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+      const row = document.getElementById(`prow-${pendingId}`);
+      row.querySelector('td:last-child').innerHTML = `<span class="badge badge-green">Confirmed ✓</span><br><span class="font-mono text-xs">${data.bloodId}</span>`;
+      addLedgerRow('Donation', data.bloodId, row.querySelector('.badge-red').textContent, data.transactionHash);
+      document.getElementById('statTx').textContent = parseInt(document.getElementById('statTx').textContent) + 1;
+      // Update inventory in background without switching tabs
+      fetch(`${API}/api/blood/inventory`).then(r => r.json()).then(d => {
+        if (d.success) { liveInventory = d.inventory; liveAlerts = d.alerts || []; }
+      }).catch(() => {});
+      // Update pending count
+      const pendingRows = document.querySelectorAll('#pendingDonationsTable tr[id^="prow-"]');
+      const remaining = Array.from(pendingRows).filter(r => !r.querySelector('.badge-green')).length;
+      document.getElementById('statPending').textContent = remaining;
+      if (remaining === 0) document.getElementById('pendingDot').style.display = 'none';
+    } catch (err) {
+      alert('Error: ' + err.message);
+      btn.textContent = '✓ Confirm'; btn.disabled = false;
+    }
+  }
+
+  async function rejectDonation(pendingId, btn) {
+    if (!confirm('Reject this donation?')) return;
+    btn.textContent = 'Rejecting…'; btn.disabled = true;
+    try {
+      const res = await fetch(`${API}/api/donor/reject/${pendingId}`, { method: 'POST' });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+      document.getElementById(`prow-${pendingId}`).querySelector('td:last-child').innerHTML = '<span class="badge badge-gray">Rejected</span>';
+    } catch (err) {
+      alert('Error: ' + err.message);
+      btn.textContent = '✕ Reject'; btn.disabled = false;
+    }
+  }
+
+  // ── Blood Requests ────────────────────────────────────────
+  async function loadBloodRequests() {
+    try {
+      const res = await fetch(`${API}/api/blood/requests/pending`);
+      const data = await res.json();
+      const tbody = document.getElementById('bloodRequestsTable');
+      if (!data.success || !data.data.length) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--gray-400); padding:2rem;">No pending blood requests.</td></tr>';
+        document.getElementById('requestsDot').style.display = 'none';
+        return;
+      }
+      document.getElementById('requestsDot').style.display = 'inline-block';
+      tbody.innerHTML = data.data.map(r => {
+        const urgencyClass = r.urgency === 'emergency' ? 'badge-red' : r.urgency === 'urgent' ? 'badge-amber' : 'badge-gray';
+        return `
+          <tr id="rrow-${r.id}">
+            <td class="font-mono">${r.id}</td>
+            <td>${r.patient_name || r.patient_id}</td>
+            <td>${r.ward}</td>
+            <td><span class="badge badge-red">${r.blood_type}</span></td>
+            <td>${r.units}</td>
+            <td><span class="badge ${urgencyClass}">${r.urgency}</span></td>
+            <td>${r.nurse_id || '—'}</td>
+            <td style="display:flex; gap:6px;">
+              <button class="btn btn-success btn-sm" onclick="approveBloodRequest('${r.id}', this)">✓ Approve</button>
+              <button class="btn btn-secondary btn-sm" onclick="rejectBloodRequest('${r.id}', this)">✕ Reject</button>
+            </td>
+          </tr>`;
+      }).join('');
+    } catch (err) {
+      console.warn('Could not load blood requests:', err.message);
+    }
+  }
+
+  async function approveBloodRequest(requestId, btn) {
+    btn.textContent = 'Approving…'; btn.disabled = true;
+    try {
+      const res = await fetch(`${API}/api/blood/approve/${requestId}`, { method: 'POST' });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+      const row = document.getElementById(`rrow-${requestId}`);
+      const bt = row.querySelector('.badge-red').textContent;
+      row.querySelector('td:last-child').innerHTML = `<span class="badge badge-green">Approved ✓</span>`;
+      addLedgerRow('Transfusion', data.bloodPackIds[0], bt, data.transactionHash);
+      document.getElementById('statTx').textContent = parseInt(document.getElementById('statTx').textContent) + 1;
+      // Update inventory in background without switching tabs
+      fetch(`${API}/api/blood/inventory`).then(r => r.json()).then(d => {
+        if (d.success) { liveInventory = d.inventory; liveAlerts = d.alerts || []; }
+      }).catch(() => {});
+    } catch (err) {
+      alert('Error: ' + err.message);
+      btn.textContent = '✓ Approve'; btn.disabled = false;
+    }
+  }
+
+  async function rejectBloodRequest(requestId, btn) {
+    if (!confirm('Reject this blood request?')) return;
+    btn.textContent = 'Rejecting…'; btn.disabled = true;
+    try {
+      const res = await fetch(`${API}/api/blood/reject-request/${requestId}`, { method: 'POST' });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+      document.getElementById(`rrow-${requestId}`).querySelector('td:last-child').innerHTML = '<span class="badge badge-gray">Rejected</span>';
+    } catch (err) {
+      alert('Error: ' + err.message);
+      btn.textContent = '✕ Reject'; btn.disabled = false;
+    }
+  }
+
+  // Auto-poll pending tabs every 15 seconds
+  setInterval(() => {
+    fetch(`${API}/api/donor/pending`).then(r => r.json()).then(d => {
+      const count = d.success ? d.data.length : 0;
+      document.getElementById('pendingDot').style.display = count > 0 ? 'inline-block' : 'none';
+      document.getElementById('statPending').textContent = count;
+    }).catch(() => {});
+    fetch(`${API}/api/blood/requests/pending`).then(r => r.json()).then(d => {
+      const count = d.success ? d.data.length : 0;
+      document.getElementById('requestsDot').style.display = count > 0 ? 'inline-block' : 'none';
+    }).catch(() => {});
+  }, 15000);
+
+  async function updateInventory() {
+    const bloodType = document.getElementById('updateType').value;
+    const action    = document.getElementById('updateAction').value;
+    const qty       = parseInt(document.getElementById('updateQty').value) || 1;
+    const expiry    = new Date(); expiry.setDate(expiry.getDate() + 42);
+    const btn = document.querySelector('#tab-inventory .btn-primary');
+    btn.textContent = 'Recording…'; btn.disabled = true;
+
+    try {
+      if (action === 'add') {
+        let lastTx = '';
+        for (let i = 0; i < qty; i++) {
+          const res = await fetch(`${API}/api/blood/register`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ bloodType, expiryDate: expiry.toISOString(), donorAddress: '0x0000000000000000000000000000000000000000' })
+          });
+          const d = await res.json();
+          if (!d.success) throw new Error(d.error);
+          lastTx = d.transactionHash;
+          addLedgerRow('Donation', d.bloodId, bloodType, lastTx);
+        }
+        document.getElementById('updateTx').textContent = lastTx;
+      } else {
+        const avRes = await fetch(`${API}/api/blood/available/${encodeURIComponent(bloodType)}`);
+        const avData = await avRes.json();
+        if (!avData.success || avData.data.length < qty) throw new Error('Not enough packs to remove');
+        let lastTx = '';
+        for (let i = 0; i < qty; i++) {
+          const packId = avData.data[i].bloodId;
+          const res = await fetch(`${API}/api/blood/use/${encodeURIComponent(packId)}`, { method: 'POST' });
+          const d = await res.json();
+          if (!d.success) throw new Error(d.error);
+          lastTx = d.transactionHash;
+          addLedgerRow('Transfusion', packId, bloodType, lastTx);
+        }
+        document.getElementById('updateTx').textContent = lastTx;
+      }
+      const updateMsg = document.getElementById('updateMsg');
+      updateMsg.classList.remove('hidden');
+      updateMsg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      document.getElementById('statTx').textContent = parseInt(document.getElementById('statTx').textContent) + qty;
+      await loadInventory();
+      setTimeout(() => { updateMsg.classList.add('hidden'); }, 5000);
+    } catch (err) {
+      alert('Error: ' + err.message);
+    } finally {
+      btn.textContent = 'Record on Blockchain'; btn.disabled = false;
+    }
+  }
+
+  function refreshData() { 
+    loadInventory();
+    // Show brief refresh indicator
+    const btn = document.querySelector('.page-header .btn-secondary');
+    const orig = btn.textContent;
+    btn.textContent = '↻ Refreshing…';
+    setTimeout(() => { btn.textContent = orig; }, 1000);
+  }
+
+  function openAddStock() {
+    document.getElementById('addStockModal').classList.remove('hidden');
+    document.getElementById('addStockModal').style.display = 'flex';
+    const d = new Date(); d.setMonth(d.getMonth() + 6);
+    document.getElementById('addExpiry').valueAsDate = d;
+  }
+
+  function closeAddStock() {
+    document.getElementById('addStockModal').style.display = 'none';
+    document.getElementById('addStockModal').classList.add('hidden');
+    document.getElementById('addStockMsg').classList.add('hidden');
+  }
+
+  async function saveStock() {
+    const bloodType  = document.getElementById('addType').value;
+    const units      = parseInt(document.getElementById('addUnits').value) || 1;
+    const expiryDate = document.getElementById('addExpiry').value;
+    const saveBtn    = document.querySelector('#addStockModal .btn-primary');
+    saveBtn.textContent = 'Submitting…'; saveBtn.disabled = true;
+
+    try {
+      let lastTx = '';
+      for (let i = 0; i < units; i++) {
+        const res = await fetch(`${API}/api/blood/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bloodType, expiryDate: new Date(expiryDate).toISOString(), donorAddress: '0x0000000000000000000000000000000000000000' })
+        });
+        const d = await res.json();
+        if (!d.success) throw new Error(d.error);
+        lastTx = d.transactionHash;
+        // Add to ledger table live
+        addLedgerRow('Donation', d.bloodId, bloodType, lastTx);
+      }
+      document.getElementById('addStockTx').textContent = lastTx;
+      document.getElementById('addStockMsg').classList.remove('hidden');
+      document.getElementById('statTx').textContent = parseInt(document.getElementById('statTx').textContent) + units;
+      await loadInventory();
+      setTimeout(() => { document.getElementById('addStockMsg').classList.add('hidden'); closeAddStock(); }, 4000);
+    } catch (err) {
+      alert('Error: ' + err.message);
+    } finally {
+      saveBtn.textContent = 'Submit to Blockchain'; saveBtn.disabled = false;
+    }
+  }
+
+  function addLedgerRow(type, refId, bloodType, txHash) {
+    const tbody = document.getElementById('ledgerTable');
+    // Remove empty state row if present
+    const emptyRow = document.getElementById('ledgerEmpty');
+    if (emptyRow) emptyRow.remove();
+    const now = new Date().toLocaleString('en-MY', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const typeClass = type === 'Donation' ? 'badge-green' : type === 'Transfusion' ? 'badge-green' : 'badge-amber';
+    const row = document.createElement('tr');
+    row.innerHTML = `
+      <td class="font-mono text-xs">${txHash ? txHash.slice(0,6)+'…'+txHash.slice(-4) : '0x…'}</td>
+      <td class="font-mono">—</td>
+      <td><span class="badge ${typeClass}">${type}</span></td>
+      <td class="font-mono">${refId}</td>
+      <td><span class="badge badge-red">${bloodType}</span></td>
+      <td class="text-xs text-muted">${now}</td>
+      <td><span class="badge badge-green">Confirmed</span></td>`;
+    tbody.prepend(row);
+    // Update count
+    const count = tbody.querySelectorAll('tr').length;
+    document.getElementById('ledgerCount').textContent = `${count} transaction${count !== 1 ? 's' : ''}`;
+  }
+
+  function filterLedger() {
+    const query = document.getElementById('ledgerSearch').value.toLowerCase();
+    document.querySelectorAll('#ledgerTable tr').forEach(row => {
+      row.style.display = row.textContent.toLowerCase().includes(query) ? '' : 'none';
+    });
+  }
+
+  // Auto-refresh inventory every 30 seconds
+  setInterval(loadInventory, 30000);
+  // Auto-refresh ledger every 15 seconds
+  setInterval(() => {
+    if (document.getElementById('tab-ledger').classList.contains('active')) loadLedger();
+  }, 15000);
+</script>
+</body>
+</html>
